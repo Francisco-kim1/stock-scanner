@@ -24,6 +24,8 @@ body{background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,
 header{padding:20px 0 12px}
 h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
 .meta{color:var(--sub);font-size:13px;margin-top:2px}
+.regime{margin:8px 0;padding:10px 12px;border-radius:10px;font-size:13px;background:var(--soft);color:var(--sub)}
+.regime b.dn{color:var(--down)}.regime b.upc{color:var(--up)}
 .banner{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px}
 nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;display:flex;gap:6px;border-bottom:1px solid var(--line)}
 nav button{flex:1;border:0;background:transparent;color:var(--sub);font:inherit;font-weight:700;padding:9px 0;border-radius:10px}
@@ -43,7 +45,7 @@ nav button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 0 var(--l
 .score::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
 .badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;margin-left:6px;vertical-align:2px}
 .b-돌파{background:var(--brk-soft);color:var(--brk)}
-.b-매집{background:var(--accent-soft);color:var(--accent)}
+.b-강세{background:var(--accent-soft);color:var(--accent)}
 .b-초기{background:var(--soft);color:var(--sub)}
 .px{text-align:right;font-family:var(--mono);font-size:14px}
 .px small{display:block;font-size:12px}
@@ -121,14 +123,16 @@ function render(){
   const st = D.status || {};
   const asOf = D.as_of ? `${D.as_of.slice(0,4)}.${D.as_of.slice(4,6)}.${D.as_of.slice(6)}` : "-";
   $("#meta").textContent = `기준일 ${asOf} 장 마감 · 분석 ${st.universe ?? "-"}종목 · 이력 ${st.history_days ?? "-"}거래일 · 갱신 ${st.updated_at ?? "-"}`;
-  $("#banner").innerHTML = st.error ? `<div class="banner">⚠ ${esc(st.error)}</div>` : "";
+  const m = st.market;
+  const reg = m ? `<div class="regime">시장 국면: <b class="${m.regime==="상승국면"?"upc":"dn"}">${m.regime}</b> · 60일선 위 종목 ${(m.breadth*100).toFixed(0)}%${m.regime==="하락국면"?" — 하락국면에서는 백테스트 성과가 더 나빴습니다. 매수 비중을 줄이세요.":""} · ${esc(st.version||"")}</div>` : "";
+  $("#banner").innerHTML = reg + (st.error ? `<div class="banner">⚠ ${esc(st.error)}</div>` : "");
   $("#view").innerHTML = tab==="cands" ? viewCands() : tab==="perf" ? viewPerf() : viewRules();
   bind();
 }
 
 function viewCands(){
   const all = D.candidates || [];
-  const stages = ["전체","돌파","매집 관찰","초기 징후"], mkts = ["전체","KOSPI","KOSDAQ"];
+  const stages = ["전체","돌파","강세 출발","추세 지속"], mkts = ["전체","KOSPI","KOSDAQ"];
   const list = all.filter(c => (stageF==="전체"||c.stage===stageF) && (mktF==="전체"||c.market===mktF));
   return `
   <div class="chips">${stages.map(s=>`<button class="chip ${s===stageF?"on":""}" data-stage="${s}">${s} ${s==="전체"?all.length:all.filter(c=>c.stage===s).length}</button>`).join("")}
@@ -138,7 +142,7 @@ function viewCands(){
 }
 
 function card(c){
-  const stCls = c.stage==="돌파" ? "b-돌파" : c.stage==="매집 관찰" ? "b-매집" : "b-초기";
+  const stCls = c.stage==="돌파" ? "b-돌파" : c.stage==="강세 출발" ? "b-강세" : "b-초기";
   const L = c.levels;
   return `<div class="card">
     <div class="row">
@@ -151,7 +155,7 @@ function card(c){
     <ul class="reasons">${c.reasons.map(r=>`<li class="${r.startsWith("⚠")?"w":""}">${esc(r)}</li>`).join("")}</ul>
     <div class="levels">
       <div class="lv">손절 기준<b class="down">${won(L.stop)}</b>${pct(L.stop/L.entry-1)}</div>
-      <div class="lv">목표(1차가 기준)<b class="up">${won(L.target)}</b>+20%</div>
+      <div class="lv">목표(1차가 기준)<b class="up">${won(L.target)}</b>+${((L.target_pct||0.2)*100).toFixed(0)}%</div>
       <div class="lv">20일 고가<b>${won(L.breakout)}</b>돌파 기준</div>
     </div>
     <details><summary>분할매수 계획 보기 ›</summary>${plan(c)}</details>
@@ -162,11 +166,11 @@ function card(c){
 function plan(c){
   const L = c.levels, e = L.entry;
   const rows = [
-    ["1차", "신호 확인 후 시초가 부근", e],
-    c.stage==="돌파" ? ["2차","돌파 후 20일선 눌림 지지", L.ma20] : ["2차","20일 고가 돌파 + 거래량 증가", L.breakout],
+    ["1차", "신호 다음 날 시초가 부근", e],
+    ["2차", "20일선까지 눌린 뒤 지지 확인 (손절가 위일 때만)", L.ma20 > L.stop ? L.ma20 : e*0.95],
     ["3차", "1차가 대비 +5% 위에서 종가 유지", e*1.05],
-    ["4차", "1차가 대비 +9%, 거래량 재증가", e*1.09],
-    ["5차", "60일 신고가 돌파 (추세 확정)", e*1.13],
+    ["4차", "60일 최고가 돌파 + 거래량 증가", Math.max(L.hh60||e*1.08, e*1.02)],
+    ["5차", "1차가 대비 +10%, 정배열 유지", e*1.10],
   ];
   const amt = Math.min(budget*0.2, TRANCHE_CAP);
   let tq=0, tc=0;
@@ -175,8 +179,8 @@ function plan(c){
   const avg = tq? tc/tq : 0;
   return `<table><tr><th>회차</th><th style="text-align:left">조건</th><th>참고가</th><th>수량</th><th>금액</th></tr>${body}
     <tr><td colspan="2"><b>5회 모두 체결 시</b></td><td>평단 ${won(avg)}</td><td>${tq.toLocaleString()}주</td><td>${won(tc/1e4)}만</td></tr></table>
-    <p class="note">손절: 종가가 ${won(L.stop)}원 아래면 전량 정리 · 목표: 평단 +20% (${won(avg*1.2)}원) · 40거래일(약 2개월) 지나면 재평가.
-    v0.1 참고안이며 백테스트로 검증 중입니다. 조건 미충족 회차는 매수하지 않습니다.</p>`;
+    <p class="note">손절: ${won(L.stop)}원(1차가 -${((L.stop_pct||0.1)*100).toFixed(0)}%) 아래로 내려가면 전량 정리 · 목표: 1차가 +${((L.target_pct||0.2)*100).toFixed(0)}% (${won(L.target)}원) · 40거래일(약 2개월) 지나면 정리.
+    백테스트는 1차 1회 매수 기준이며, 분할 회차 효과는 아직 검증 전입니다. 조건 미충족 회차는 매수하지 않습니다.</p>`;
 }
 
 function spark(s, L){
@@ -197,7 +201,7 @@ function kpis(s){
   if(!s) return `<p class="note">아직 종료된 거래가 없습니다.</p>`;
   return `<div class="kpis">
     <div class="kpi"><small>표본</small><b>${s.trades}</b></div>
-    <div class="kpi"><small>+20% 달성률</small><b class="up">${pct(s.hit_rate,0).replace("+","")}</b></div>
+    <div class="kpi"><small>목표 달성률</small><b class="up">${pct(s.hit_rate,0).replace("+","")}</b></div>
     <div class="kpi"><small>손절률</small><b class="down">${pct(s.stop_rate,0).replace("+","")}</b></div>
     <div class="kpi"><small>평균 수익률</small><b>${pct(s.avg_ret)}</b></div></div>
     <p class="note">기간만료 ${pct(s.expire_rate,0).replace("+","")} · 목표 도달 중앙값 ${s.median_days_to_target ?? "-"}거래일 · 평균 최대상승폭 ${pct(s.avg_max_gain)}</p>`;
@@ -224,12 +228,14 @@ function viewPerf(){
   ${kpis(b.summary)}
   <h2 style="font-size:14px">단계별</h2>${groupTable(b.by_stage)}
   <h2 style="font-size:14px">점수대별</h2>${groupTable(b.by_score)}
+  <h2 style="font-size:14px">시장 국면별</h2>${groupTable(b.by_regime)}
   <p class="note">가정: ${esc(b.assumptions||"")}</p>`;
 }
 
 function viewRules(){
   return `<div class="card">${(D.rules||[]).map(r=>`<div class="rule"><b>${esc(r.name)}</b><span class="grow">${esc(r.d)}</span><em>${esc(r.w)}</em></div>`).join("")}</div>
-  <p class="note">단계 — <b>돌파</b>: 거래량 동반 신고가 돌파(추가 매수 구간) · <b>매집 관찰</b>: 매집일 이후 저가 유지 중(1차 진입 검토) · <b>초기 징후</b>: 일부 신호만 포착(관찰).</p>
+  <p class="note">단계 — <b>돌파</b>: 거래량 동반 20일 신고가 돌파 (백테스트상 가장 성과가 좋았던 단계) · <b>강세 출발</b>: 당일 +8~15% 강세 마감 · <b>추세 지속</b>: 정배열·고가권 유지.</p>
+  <p class="note">v0.2 (모멘텀형): 538거래일 '급등 전 공통점' 분석에서 두 기간 모두 우위였던 특징으로 구성했습니다. v0.1(매집·횡보형)은 평균보다 나빠 폐기했습니다.</p>
   <p class="note">규칙 숫자는 저장소의 scanner/config.py 에서 바꿀 수 있습니다.</p>`;
 }
 
