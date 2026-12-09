@@ -95,7 +95,7 @@ def today_candidates(w, sig, as_of: str | None = None) -> list[dict]:
         close = float(w["close"].at[idx, code])
         reasons = []
         if bool(g("day_pop")):
-            reasons.append(f"당일 {g('ret1')*100:+.1f}% 강세 마감 (거래량 60일 평균의 {g('vmult1'):.1f}배) — 검증에서 가장 일관된 우위 특징")
+            reasons.append(f"당일 {g('ret1')*100:+.1f}% 강세 마감 (거래량 60일 평균의 {g('vmult1'):.1f}배)")
         if bool(g("align")):
             reasons.append("정배열 (5일선 > 20일선 > 60일선) — 상승 추세 유지")
         nh = g("near60")

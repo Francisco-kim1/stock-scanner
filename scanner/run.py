@@ -78,7 +78,7 @@ def main() -> int:
     br = float(sig["breadth"].iloc[-1])
     status["market"] = dict(breadth=round(br, 4), regime="상승국면" if br >= 0.5 else "하락국면",
                             breadth_20d=[round(float(x), 4) for x in sig["breadth"].iloc[-20:].fillna(0)])
-    status["version"] = "v0.2 모멘텀"
+    status["version"] = "v0.2 모멘텀 — ⚠ 검증 결과 무작위 종목 선택보다 나은 성과가 확인되지 않음: 관찰·연구용으로만 사용"
     _dump(SITE / "data.json", dict(status=status, as_of=as_of, candidates=cands,
                                    rules=_rules_text(), tracker=tracker, backtest=bt))
     print(f"기준일 {as_of}: 후보 {len(cands)}종목 / 분석 {status['universe']}종목 / 이력 {status['history_days']}일")
