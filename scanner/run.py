@@ -78,6 +78,14 @@ def main() -> int:
     _dump(SITE / "data.json", dict(status=status, as_of=as_of, candidates=cands,
                                    rules=_rules_text(), tracker=tracker, backtest=bt))
     print(f"기준일 {as_of}: 후보 {len(cands)}종목 / 분석 {status['universe']}종목 / 이력 {status['history_days']}일")
+
+    # 오늘 화면을 먼저 만든 뒤, 과거 데이터가 목표보다 적으면 조금씩 이어서 채움 (다음 날 분석부터 반영)
+    if not a.no_fetch and a.backfill == 0 and len(krx.stored_dates()) < C.BACKFILL_TARGET:
+        try:
+            got = krx.update(backfill_trading_days=C.BACKFILL_TARGET, max_new=C.BACKFILL_PER_RUN, recent=False)
+            print(f"과거 데이터 이어 받기: {len(got)}일 추가 (보유 {len(krx.stored_dates())}일 / 목표 {C.BACKFILL_TARGET}일)")
+        except Exception as e:  # noqa: BLE001
+            print(f"과거 데이터 이어 받기 중단: {e}")
     return 0
 
 

@@ -1,4 +1,4 @@
-﻿"""전략·운영 설정값 (v0.1). 숫자만 바꾸면 규칙이 바뀝니다."""
+"""전략·운영 설정값 (v0.1). 숫자만 바꾸면 규칙이 바뀝니다."""
 
 # ── 데이터 ────────────────────────────────────────────
 KRX_BASE_URL = "https://data-dbg.krx.co.kr/svc/apis"
@@ -7,7 +7,9 @@ KRX_SAMPLE_KEY = "74D1B99DFBF345BBA3FB4476510A4BED4C78D13A"  # KRX가 공개한 
 KRX_SAMPLE_DATE = "20200414"
 ENDPOINTS = {"KOSPI": "sto/stk_bydd_trd", "KOSDAQ": "sto/ksq_bydd_trd"}
 REQUEST_PAUSE_SEC = 0.25          # 호출 간 대기 (하루 1만 건 한도 보호)
-HISTORY_TRADING_DAYS = 1100        # 분석에 불러올 최대 거래일 수
+HISTORY_TRADING_DAYS = 1100       # 분석에 불러올 최대 거래일 수
+BACKFILL_TARGET = 1000            # 목표 보유 거래일 수 (부족하면 매일 실행 끝에 조금씩 채움)
+BACKFILL_PER_RUN = 150            # 하루 실행당 추가로 채울 과거 거래일 수 (약 15분)
 
 # ── 종목 필터 ─────────────────────────────────────────
 MIN_AVG_VALUE_20D = 5e8           # 20일 평균 거래대금 5억원 이상

@@ -61,7 +61,13 @@ def _get(endpoint: str, bas_dd: str, sample: bool = False) -> list[dict]:
             time.sleep(3)
             continue
         r.raise_for_status()
-        body = r.json()
+        try:
+            body = r.json()
+        except ValueError:  # 점검 시간 등에 JSON 대신 안내 페이지가 오는 경우
+            if attempt < 2:
+                time.sleep(10)
+                continue
+            raise KRXError("KRX가 데이터 대신 안내 페이지를 보냈습니다 (자정 전후 점검 시간일 수 있음) — 다음 실행 때 이어서 받습니다.") from None
         code = str(body.get("respCode") or "")
         if code:
             raise KRXError(f"KRX 응답 오류 {code}: 서비스 이용신청 승인 여부를 확인하세요.")
@@ -104,8 +110,8 @@ def save_day(df: pd.DataFrame, bas_dd: str) -> None:
     df.to_csv(DAILY_DIR / f"{bas_dd}.csv.gz", index=False, compression="gzip")
 
 
-def update(backfill_trading_days: int = 0, log=print) -> list[str]:
-    """새 거래일 데이터를 받아 저장. backfill_trading_days>0이면 과거로 채움."""
+def update(backfill_trading_days: int = 0, log=print, max_new: int | None = None, recent: bool = True) -> list[str]:
+    """새 거래일 데이터를 받아 저장. backfill_trading_days>0이면 과거로 채움(max_new: 이번에 추가할 최대 일수)."""
     have = set(stored_dates())
     today = datetime.now(KST).date()
     added: list[str] = []
@@ -124,19 +130,23 @@ def update(backfill_trading_days: int = 0, log=print) -> list[str]:
         return True
 
     # 1) 최근: 마지막 저장일 이후 ~ 어제
-    last = max(have) if have else None
-    start = datetime.strptime(last, "%Y%m%d").date() + timedelta(days=1) if last else today - timedelta(days=10)
-    d = start
-    while d < today:
-        try_day(d)
-        d += timedelta(days=1)
+    if recent:
+        last = max(have) if have else None
+        start = datetime.strptime(last, "%Y%m%d").date() + timedelta(days=1) if last else today - timedelta(days=10)
+        d = start
+        while d < today:
+            try_day(d)
+            d += timedelta(days=1)
 
     # 2) 과거 채우기
     if backfill_trading_days > 0:
         target = backfill_trading_days
         d = datetime.strptime(min(have), "%Y%m%d").date() - timedelta(days=1) if have else today - timedelta(days=1)
         misses = 0
+        n0 = len(added)
         while len(have) < target and misses < 30 and d.year >= 2010:
+            if max_new is not None and len(added) - n0 >= max_new:
+                break
             ok = try_day(d)
             misses = 0 if ok else misses + (1 if d.weekday() < 5 else 0)
             d -= timedelta(days=1)
