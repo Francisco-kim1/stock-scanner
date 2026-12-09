@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1720">
+<title>매집 스캐너</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{
+  --bg:#f4f5f2;--card:#ffffff;--ink:#14191f;--sub:#5d6670;--line:#e3e5e0;--soft:#eef0eb;
+  --accent:#0b6e4f;--accent-soft:#dcefe6;--up:#d23a2f;--down:#1f5fbf;--warn:#b25e00;--warn-soft:#fbecd9;
+  --brk:#7a2fd1;--brk-soft:#efe4fb;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1418;--card:#171d22;--ink:#e8ebee;--sub:#97a1aa;--line:#26303a;--soft:#1e262d;
+  --accent:#46c08f;--accent-soft:#163428;--up:#ff6b5e;--down:#6aa0ff;--warn:#f0a44a;--warn-soft:#3a2a14;
+  --brk:#b88cff;--brk-soft:#2b2140;
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;padding-bottom:40px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+header{padding:20px 0 12px}
+h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.meta{color:var(--sub);font-size:13px;margin-top:2px}
+.banner{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;display:flex;gap:6px;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;background:transparent;color:var(--sub);font:inherit;font-weight:700;padding:9px 0;border-radius:10px}
+nav button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 0 var(--line)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--sub);font:inherit;font-size:13px;
+  padding:5px 12px;border-radius:999px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.name{font-size:17px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.code{color:var(--sub);font-size:12px}
+.score{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;
+  background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--soft) 0);position:relative}
+.score span{position:relative;z-index:1}
+.score::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;margin-left:6px;vertical-align:2px}
+.b-돌파{background:var(--brk-soft);color:var(--brk)}
+.b-매집{background:var(--accent-soft);color:var(--accent)}
+.b-초기{background:var(--soft);color:var(--sub)}
+.px{text-align:right;font-family:var(--mono);font-size:14px}
+.px small{display:block;font-size:12px}
+.up{color:var(--up)}.down{color:var(--down)}
+svg.spark{width:100%;height:64px;display:block;margin:10px 0 4px}
+ul.reasons{list-style:none;margin-top:6px}
+ul.reasons li{font-size:13.5px;padding:5px 0 5px 14px;position:relative;border-top:1px dashed var(--line)}
+ul.reasons li::before{content:"";position:absolute;left:2px;top:13px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+ul.reasons li.w::before{background:var(--warn)}
+details{margin-top:8px}
+summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--accent);list-style:none}
+summary::-webkit-details-marker{display:none}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:600}
+td.cond{text-align:left;white-space:normal;color:var(--sub)}
+.levels{display:flex;gap:6px;margin-top:8px}
+.lv{flex:1;background:var(--soft);border-radius:8px;padding:6px 8px;font-size:12px;color:var(--sub)}
+.lv b{display:block;color:var(--ink);font-family:var(--mono);font-size:13px}
+a.ext{font-size:12.5px;color:var(--sub);text-decoration:none;display:inline-block;margin-top:8px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+@media (min-width:520px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi small{color:var(--sub);font-size:12px}
+.kpi b{display:block;font-size:20px;font-family:var(--mono)}
+h2{font-size:16px;font-weight:800;margin:22px 0 2px}
+.note{color:var(--sub);font-size:12.5px;margin-top:6px}
+.setting{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.setting input{width:110px;font:inherit;font-family:var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg);color:var(--ink);text-align:right}
+.empty{text-align:center;color:var(--sub);padding:40px 0}
+.rule{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.rule:first-child{border-top:0}
+.rule b{min-width:96px}
+.rule span{color:var(--sub);font-size:13.5px}
+.rule em{font-style:normal;color:var(--accent);font-size:12px;font-weight:700;white-space:nowrap}
+.res-목표달성{color:var(--up);font-weight:700}.res-손절{color:var(--down);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>매집 스캐너</h1>
+    <div class="meta" id="meta">불러오는 중…</div>
+    <div id="banner"></div>
+  </header>
+  <nav>
+    <button data-tab="cands" class="on">오늘의 후보</button>
+    <button data-tab="perf">성과 검증</button>
+    <button data-tab="rules">규칙</button>
+  </nav>
+  <main id="view"></main>
+  <p class="note" style="margin-top:28px">본 화면은 공개 시세를 규칙대로 계산한 개인 참고 자료이며, 매수·매도 판단과 책임은 본인에게 있습니다. 데이터: 한국거래소(KRX) Open API, 전일 장 마감 기준.</p>
+</div>
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const won = n => n==null ? "-" : Math.round(n).toLocaleString("ko-KR");
+const pct = (x, d=1) => x==null ? "-" : (x>0?"+":"") + (x*100).toFixed(d) + "%";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},
+               set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let D = null, tab = "cands", stageF = store.get("stageF","전체"), mktF = store.get("mktF","전체");
+let budget = store.get("budget", 20000000);
+const TRANCHE_CAP = 10000000;
+
+fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => { D = d; render(); })
+  .catch(() => { $("#meta").textContent = "데이터 없음 — 첫 실행 전입니다."; });
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x===b)); render();
+});
+
+function render(){
+  const st = D.status || {};
+  const asOf = D.as_of ? `${D.as_of.slice(0,4)}.${D.as_of.slice(4,6)}.${D.as_of.slice(6)}` : "-";
+  $("#meta").textContent = `기준일 ${asOf} 장 마감 · 분석 ${st.universe ?? "-"}종목 · 이력 ${st.history_days ?? "-"}거래일 · 갱신 ${st.updated_at ?? "-"}`;
+  $("#banner").innerHTML = st.error ? `<div class="banner">⚠ ${esc(st.error)}</div>` : "";
+  $("#view").innerHTML = tab==="cands" ? viewCands() : tab==="perf" ? viewPerf() : viewRules();
+  bind();
+}
+
+function viewCands(){
+  const all = D.candidates || [];
+  const stages = ["전체","돌파","매집 관찰","초기 징후"], mkts = ["전체","KOSPI","KOSDAQ"];
+  const list = all.filter(c => (stageF==="전체"||c.stage===stageF) && (mktF==="전체"||c.market===mktF));
+  return `
+  <div class="chips">${stages.map(s=>`<button class="chip ${s===stageF?"on":""}" data-stage="${s}">${s} ${s==="전체"?all.length:all.filter(c=>c.stage===s).length}</button>`).join("")}
+    <span style="width:8px;flex:none"></span>${mkts.map(m=>`<button class="chip ${m===mktF?"on":""}" data-mkt="${m}">${m}</button>`).join("")}</div>
+  <div class="card setting"><span class="grow">종목당 투입 한도<br><small>회차당 최대 ${won(TRANCHE_CAP/1e4)}만원 · 5회 균등</small></span><input id="budget" inputmode="numeric" value="${won(budget)}"> 원</div>
+  ${list.length ? list.map(card).join("") : `<div class="empty">조건에 맞는 후보가 없습니다.</div>`}`;
+}
+
+function card(c){
+  const stCls = c.stage==="돌파" ? "b-돌파" : c.stage==="매집 관찰" ? "b-매집" : "b-초기";
+  const L = c.levels;
+  return `<div class="card">
+    <div class="row">
+      <div class="score" style="--p:${c.score}"><span>${Math.round(c.score)}</span></div>
+      <div class="grow"><div class="name">${esc(c.name)}<span class="badge ${stCls}">${c.stage}</span></div>
+        <div class="code">${c.code} · ${c.market} · 거래대금 20일평균 ${won((c.avgval20||0)/1e8)}억</div></div>
+      <div class="px">${won(c.close)}<small class="${c.chg20>0?"up":"down"}">20일 ${pct(c.chg20)}</small></div>
+    </div>
+    ${spark(c.spark, L)}
+    <ul class="reasons">${c.reasons.map(r=>`<li class="${r.startsWith("⚠")?"w":""}">${esc(r)}</li>`).join("")}</ul>
+    <div class="levels">
+      <div class="lv">손절 기준<b class="down">${won(L.stop)}</b>${pct(L.stop/L.entry-1)}</div>
+      <div class="lv">목표(1차가 기준)<b class="up">${won(L.target)}</b>+20%</div>
+      <div class="lv">20일 고가<b>${won(L.breakout)}</b>돌파 기준</div>
+    </div>
+    <details><summary>분할매수 계획 보기 ›</summary>${plan(c)}</details>
+    <a class="ext" href="https://finance.naver.com/item/main.naver?code=${c.code}" target="_blank" rel="noopener">네이버 금융에서 차트·공시 확인 ↗</a>
+  </div>`;
+}
+
+function plan(c){
+  const L = c.levels, e = L.entry;
+  const rows = [
+    ["1차", "신호 확인 후 시초가 부근", e],
+    c.stage==="돌파" ? ["2차","돌파 후 20일선 눌림 지지", L.ma20] : ["2차","20일 고가 돌파 + 거래량 증가", L.breakout],
+    ["3차", "1차가 대비 +5% 위에서 종가 유지", e*1.05],
+    ["4차", "1차가 대비 +9%, 거래량 재증가", e*1.09],
+    ["5차", "60일 신고가 돌파 (추세 확정)", e*1.13],
+  ];
+  const amt = Math.min(budget*0.2, TRANCHE_CAP);
+  let tq=0, tc=0;
+  const body = rows.map(([n,cond,p]) => { const q = p>0?Math.floor(amt/p):0; tq+=q; tc+=q*p;
+    return `<tr><td>${n}</td><td class="cond">${cond}</td><td>${won(p)}</td><td>${q.toLocaleString()}주</td><td>${won(q*p/1e4)}만</td></tr>`;}).join("");
+  const avg = tq? tc/tq : 0;
+  return `<table><tr><th>회차</th><th style="text-align:left">조건</th><th>참고가</th><th>수량</th><th>금액</th></tr>${body}
+    <tr><td colspan="2"><b>5회 모두 체결 시</b></td><td>평단 ${won(avg)}</td><td>${tq.toLocaleString()}주</td><td>${won(tc/1e4)}만</td></tr></table>
+    <p class="note">손절: 종가가 ${won(L.stop)}원 아래면 전량 정리 · 목표: 평단 +20% (${won(avg*1.2)}원) · 40거래일(약 2개월) 지나면 재평가.
+    v0.1 참고안이며 백테스트로 검증 중입니다. 조건 미충족 회차는 매수하지 않습니다.</p>`;
+}
+
+function spark(s, L){
+  if(!s || !s.c || s.c.length<2) return "";
+  const W=300,H=64,vh=18, c=s.c, v=s.v, n=c.length;
+  const lo=Math.min(...c, L.stop||Infinity), hi=Math.max(...c), vmax=Math.max(...v)||1;
+  const x=i=>i*(W/(n-1)), y=p=>4+(H-vh-8)*(1-(p-lo)/((hi-lo)||1));
+  const line=c.map((p,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join("");
+  const bars=v.map((q,i)=>`<rect x="${(x(i)-1.2).toFixed(1)}" y="${(H-q/vmax*vh).toFixed(1)}" width="2.4" height="${(q/vmax*vh).toFixed(1)}"/>`).join("");
+  const sy=y(L.stop);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="최근 60일 종가와 거래량">
+    <g fill="var(--sub)" opacity=".35">${bars}</g>
+    <line x1="0" x2="${W}" y1="${sy}" y2="${sy}" stroke="var(--down)" stroke-dasharray="3 3" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function kpis(s){
+  if(!s) return `<p class="note">아직 종료된 거래가 없습니다.</p>`;
+  return `<div class="kpis">
+    <div class="kpi"><small>표본</small><b>${s.trades}</b></div>
+    <div class="kpi"><small>+20% 달성률</small><b class="up">${pct(s.hit_rate,0).replace("+","")}</b></div>
+    <div class="kpi"><small>손절률</small><b class="down">${pct(s.stop_rate,0).replace("+","")}</b></div>
+    <div class="kpi"><small>평균 수익률</small><b>${pct(s.avg_ret)}</b></div></div>
+    <p class="note">기간만료 ${pct(s.expire_rate,0).replace("+","")} · 목표 도달 중앙값 ${s.median_days_to_target ?? "-"}거래일 · 평균 최대상승폭 ${pct(s.avg_max_gain)}</p>`;
+}
+
+function groupTable(rows){
+  if(!rows || !rows.length) return "";
+  return `<table><tr><th>구분</th><th>표본</th><th>달성률</th><th>손절률</th><th>평균</th></tr>${rows.map(r=>
+    `<tr><td>${esc(r.group)}</td><td>${r.trades}</td><td>${(r.hit_rate*100).toFixed(0)}%</td><td>${(r.stop_rate*100).toFixed(0)}%</td><td>${pct(r.avg_ret)}</td></tr>`).join("")}</table>`;
+}
+
+function viewPerf(){
+  const t = D.tracker || {}, b = D.backtest || {};
+  const fd = s => s ? `${s.slice(2,4)}.${s.slice(4,6)}.${s.slice(6)}` : "-";
+  const rows = (t.rows||[]).slice(0,60).map(r=>`<tr><td>${fd(r.date)} ${esc(r.name)}</td><td>${Math.round(r.score)}</td>
+    <td class="res-${r.result}">${r.result}</td><td>${pct(r.ret)}</td><td>${pct(r.max_gain)}</td></tr>`).join("");
+  return `
+  <h2>① 실제 신호 성과</h2>
+  <p class="note">이 앱이 실제로 보여줬던 후보의 이후 결과입니다 (같은 종목 연속 신호는 1건으로 집계, 진행중 ${t.open_count||0}건 제외).</p>
+  ${kpis(t.summary)}
+  ${rows ? `<table><tr><th>신호일 · 종목</th><th>점수</th><th>결과</th><th>수익률</th><th>최대</th></tr>${rows}</table>` : ""}
+  <h2>② 과거 데이터 백테스트</h2>
+  <p class="note">기간 ${fd(b.period?.[0])} ~ ${fd(b.period?.[1])} (${b.n_days ?? 0}거래일) · 저장된 이력이 길수록 신뢰도가 올라갑니다.</p>
+  ${kpis(b.summary)}
+  <h2 style="font-size:14px">단계별</h2>${groupTable(b.by_stage)}
+  <h2 style="font-size:14px">점수대별</h2>${groupTable(b.by_score)}
+  <p class="note">가정: ${esc(b.assumptions||"")}</p>`;
+}
+
+function viewRules(){
+  return `<div class="card">${(D.rules||[]).map(r=>`<div class="rule"><b>${esc(r.name)}</b><span class="grow">${esc(r.d)}</span><em>${esc(r.w)}</em></div>`).join("")}</div>
+  <p class="note">단계 — <b>돌파</b>: 거래량 동반 신고가 돌파(추가 매수 구간) · <b>매집 관찰</b>: 매집일 이후 저가 유지 중(1차 진입 검토) · <b>초기 징후</b>: 일부 신호만 포착(관찰).</p>
+  <p class="note">규칙 숫자는 저장소의 scanner/config.py 에서 바꿀 수 있습니다.</p>`;
+}
+
+function bind(){
+  document.querySelectorAll("[data-stage]").forEach(b=>b.onclick=()=>{stageF=b.dataset.stage;store.set("stageF",stageF);render();});
+  document.querySelectorAll("[data-mkt]").forEach(b=>b.onclick=()=>{mktF=b.dataset.mkt;store.set("mktF",mktF);render();});
+  const bi=$("#budget"); if(bi) bi.onchange=()=>{const v=parseInt(bi.value.replace(/[^0-9]/g,""))||0; budget=Math.max(1e6,v); store.set("budget",budget); render();};
+}
+</script>
+</body>
+</html>
