@@ -53,27 +53,56 @@ def compute(w: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     breakout = (Cl >= hh20) & (V >= C.BREAKOUT_VOL_MULT * v20prev) & (Cl > ma[20]) & (ma[20] > ma[60])
     vol_surge = vmult5 >= C.VOL5_MULT
 
+    # ── 일목균형표 (9·26·52) ──
+    L = w["low"]
+    mid = lambda n: (H.rolling(n, min_periods=n).max() + L.rolling(n, min_periods=n).min()) / 2
+    tenkan, kijun = mid(9), mid(26)
+    span1_raw, span2_raw = (tenkan + kijun) / 2, mid(52)
+    span1, span2 = span1_raw.shift(26), span2_raw.shift(26)      # 오늘 위치의 구름
+    ctop = np.maximum(span1, span2)
+    above_cloud = Cl > ctop
+    cloud_break = above_cloud & ~above_cloud.shift(1, fill_value=False)
+    cloud_break3 = cloud_break.rolling(3, min_periods=1).max().astype(bool)   # 최근 3일 내 구름 돌파
+    chikou_up = Cl > Cl.shift(26)                                 # 후행스팬이 26일 전 주가 위
+    tk_up = tenkan > kijun
+    future_bull = span1_raw > span2_raw                           # 26일 뒤 구름 양운
+    sanyaku = above_cloud & tk_up & chikou_up                     # 삼역호전
+
+    # ── 연속 상승 ──
+    upd = (Cl > Cl.shift(1)).to_numpy()
+    st = np.zeros(upd.shape, dtype=int)
+    for i in range(1, len(upd)):
+        st[i] = np.where(upd[i], st[i - 1] + 1, 0)
+    streak = pd.DataFrame(st, index=Cl.index, columns=Cl.columns)
+    streak7 = (streak >= C.STREAK_MIN) & (streak <= C.STREAK_MIN + 2)   # 7~9일째 연속 상승
+
+    chase = (near60 >= 0.95) & volatile                           # 고점 + 고변동성 (검증상 불리)
+
     s = pd.DataFrame(0.0, index=Cl.index, columns=Cl.columns)
-    s += align.astype(float) * 20
-    s += (near60 >= 0.95).astype(float) * 20 + ((near60 >= 0.90) & (near60 < 0.95)).astype(float) * 10
-    s += trend20.astype(float) * 15 + hot20.astype(float) * 10
-    s += volatile.astype(float) * 15
-    s += day_pop.astype(float) * 15 + day_up.astype(float) * 5
-    s += breakout.astype(float) * 10
-    s += vol_surge.astype(float) * 5
+    s += cloud_break3.astype(float) * C.W_CLOUD_BREAK
+    s += above_cloud.astype(float) * C.W_ABOVE_CLOUD
+    s += chikou_up.astype(float) * C.W_CHIKOU
+    s += tk_up.astype(float) * C.W_TENKAN
+    s += future_bull.astype(float) * C.W_FUTURE_CLOUD
+    s += streak7.astype(float) * C.W_STREAK
+    s += align.astype(float) * C.W_ALIGN
+    s += breakout.astype(float) * C.W_BREAKOUT
+    s -= chase.astype(float) * C.W_CHASE_PENALTY
     s = s.clip(0, 100)
 
     liquid = VAL.rolling(20, min_periods=15).mean() >= C.MIN_AVG_VALUE_20D
-    eligible = liquid & (V > 0) & ~discont & (near60 >= 0.90) & ~(ret1 >= C.DAY_POP_MAX)
+    eligible = liquid & (V > 0) & ~discont & ~(ret1 >= C.DAY_POP_MAX)
     score = s.where(eligible)
 
     stage = pd.DataFrame("추세 지속", index=Cl.index, columns=Cl.columns)
-    stage = stage.mask(breakout, "돌파").mask(day_pop, "강세 출발")
+    stage = stage.mask(sanyaku, "삼역호전").mask(streak7, "연속 상승").mask(cloud_break3, "구름 돌파")
 
     # 시장 국면: 60일선 위에 있는 (거래대금 기준 통과) 종목 비율
     breadth = (Cl > ma[60]).where(liquid).mean(axis=1)
 
-    return dict(score=score, stage=stage, align=align, near60=near60, ret1=ret1, ret20=ret20,
+    return dict(score=score, stage=stage, align=align, cloud_break3=cloud_break3, above_cloud=above_cloud,
+                chikou_up=chikou_up, tk_up=tk_up, future_bull=future_bull, sanyaku=sanyaku, streak=streak,
+                streak7=streak7, chase=chase, tenkan=tenkan, kijun=kijun, ctop=ctop, near60=near60, ret1=ret1, ret20=ret20,
                 vol20=vol20, vmult5=vmult5, vmult1=vmult1, breakout=breakout, day_pop=day_pop,
                 hh20=hh20, hh60=hh60, ma5=ma[5], ma20=ma[20], ma60=ma[60], breadth=breadth,
                 avgval20=VAL.rolling(20, min_periods=15).mean())
@@ -94,21 +123,25 @@ def today_candidates(w, sig, as_of: str | None = None) -> list[dict]:
         g = lambda k: sig[k].at[idx, code]
         close = float(w["close"].at[idx, code])
         reasons = []
-        if bool(g("day_pop")):
-            reasons.append(f"당일 {g('ret1')*100:+.1f}% 강세 마감 (거래량 60일 평균의 {g('vmult1'):.1f}배)")
+        if bool(g("cloud_break3")):
+            reasons.append("일목: 최근 3일 내 구름대 상향 돌파 (일목 신호 중 검증 성과가 가장 나았음)")
+        elif bool(g("above_cloud")):
+            reasons.append("일목: 종가가 구름 위")
+        if bool(g("chikou_up")):
+            reasons.append("일목: 후행스팬이 26일 전 주가 위")
+        if bool(g("tk_up")):
+            reasons.append("일목: 전환선 > 기준선")
+        if bool(g("future_bull")):
+            reasons.append("일목: 26일 뒤 구름이 양운 (선행스팬1 > 선행스팬2)")
+        if bool(g("streak7")):
+            reasons.append(f"{int(g('streak'))}거래일 연속 상승 (7일 연속 상승 단독 검증: 기준보다 우위)")
         if bool(g("align")):
-            reasons.append("정배열 (5일선 > 20일선 > 60일선) — 상승 추세 유지")
-        nh = g("near60")
-        reasons.append(f"60일 최고가 대비 {(nh-1)*100:+.1f}% — " + ("신고가권" if nh >= 0.95 else "고가권 근접"))
-        r20 = g("ret20")
-        if r20 > C.TREND20_MIN:
-            reasons.append(f"최근 20일 {r20*100:+.0f}% 상승" + (" (급등 구간 — 변동성 큼, 손절 엄수)" if r20 > C.TREND20_MAX else " (추세 형성)"))
-        if g("vol20") >= C.VOLATILITY_MIN:
-            reasons.append(f"일간 변동성 {g('vol20')*100:.1f}% — 움직임이 큰 종목 (목표·손절 도달이 빠름)")
+            reasons.append("정배열 (5일선 > 20일선 > 60일선)")
         if bool(g("breakout")):
             reasons.append("거래량 동반 20일 신고가 돌파")
-        if g("vmult5") >= C.VOL5_MULT:
-            reasons.append(f"최근 5일 거래량이 60일 평균의 {g('vmult5'):.1f}배")
+        if bool(g("chase")):
+            reasons.append(f"⚠ 60일 고점 근처({(g('near60')-1)*100:+.1f}%) + 변동성 큼 — 고점 추격은 검증상 불리 (감점)")
+        r20 = g("ret20")
         out.append(dict(
             code=code, name=str(meta.at[code, "name"]), market=str(meta.at[code, "market"]),
             score=round(float(sc), 1), stage=str(g("stage")), close=close,

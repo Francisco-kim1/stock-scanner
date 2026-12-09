@@ -23,6 +23,17 @@ TREND20_MAX = 0.40                # ...40% 초과는 급등 구간 (점수는 �
 VOLATILITY_MIN = 0.04             # 변동성: 일간 수익률 표준편차 4% 이상
 BREAKOUT_VOL_MULT = 1.5           # 돌파: 거래량이 20일 평균의 1.5배 이상
 VOL5_MULT = 2.0                   # 최근 5일 거래량이 60일 평균의 2배 이상
+STREAK_MIN = 7                    # 연속 상승 기준일 수
+# 점수 가중치 v0.3 (일목균형표 + 연속 상승, 최대 100)
+W_CLOUD_BREAK = 25                # 최근 3일 내 구름대 상향 돌파
+W_ABOVE_CLOUD = 10                # 종가가 구름 위
+W_CHIKOU = 15                     # 후행스팬이 26일 전 주가 위
+W_TENKAN = 10                     # 전환선 > 기준선
+W_FUTURE_CLOUD = 5                # 26일 뒤 구름 양운
+W_STREAK = 20                     # 7~9일째 연속 상승
+W_ALIGN = 5                       # 정배열
+W_BREAKOUT = 10                   # 거래량 동반 20일 신고가
+W_CHASE_PENALTY = 20              # 감점: 60일 고점 -5% 이내 + 변동성 4% 이상 (고점 추격)
 MIN_SCORE = 60                    # 후보 최소 점수
 MAX_CANDIDATES = 30
 

@@ -78,7 +78,7 @@ def main() -> int:
     br = float(sig["breadth"].iloc[-1])
     status["market"] = dict(breadth=round(br, 4), regime="상승국면" if br >= 0.5 else "하락국면",
                             breadth_20d=[round(float(x), 4) for x in sig["breadth"].iloc[-20:].fillna(0)])
-    status["version"] = "v0.2 모멘텀 — ⚠ 검증 결과 무작위 종목 선택보다 나은 성과가 확인되지 않음: 관찰·연구용으로만 사용"
+    status["version"] = "v0.3 일목+연속상승 — ⚠ 538일 검증: 평균 +1.04%로 무작위 선택(+1.19%)과 비슷, 우위 미확인 → 관찰·연구용"
     _dump(SITE / "data.json", dict(status=status, as_of=as_of, candidates=cands,
                                    rules=_rules_text(), tracker=tracker, backtest=bt))
     print(f"기준일 {as_of}: 후보 {len(cands)}종목 / 분석 {status['universe']}종목 / 이력 {status['history_days']}일")
@@ -95,18 +95,17 @@ def main() -> int:
 
 def _rules_text() -> list[dict]:
     return [
-        dict(name="정배열", w="20점", d="5일선 > 20일선 > 60일선 (상승 추세 유지)"),
-        dict(name="고가권", w="10~20점", d="60일 최고가 대비 -5% 이내 20점, -10% 이내 10점"),
-        dict(name="추세 형성", w="10~15점",
-             d=f"20일 상승률 {C.TREND20_MIN*100:g}~{C.TREND20_MAX*100:g}% 15점, {C.TREND20_MAX*100:g}% 초과 10점"),
-        dict(name="변동성", w="15점", d=f"일간 수익률 표준편차 {C.VOLATILITY_MIN*100:g}% 이상"),
-        dict(name="강세 출발", w="5~15점",
-             d=f"당일 +{C.DAY_POP_MIN*100:g}~{C.DAY_POP_MAX*100:g}% 15점, +3~{C.DAY_POP_MIN*100:g}% 5점"),
-        dict(name="거래량 돌파", w="10점", d=f"20일 신고가 + 거래량 {C.BREAKOUT_VOL_MULT:g}배 + 정배열"),
-        dict(name="거래량 증가", w="5점", d=f"최근 5일 거래량이 60일 평균의 {C.VOL5_MULT:g}배 이상"),
+        dict(name="구름대 돌파", w=f"{C.W_CLOUD_BREAK}점", d="일목: 최근 3일 내 종가가 구름(선행스팬1·2) 위로 올라섬"),
+        dict(name="구름 위", w=f"{C.W_ABOVE_CLOUD}점", d="일목: 종가가 구름 상단 위"),
+        dict(name="후행스팬", w=f"{C.W_CHIKOU}점", d="일목: 오늘 종가가 26일 전 주가보다 높음"),
+        dict(name="전환선 우위", w=f"{C.W_TENKAN}점", d="일목: 전환선(9일) > 기준선(26일)"),
+        dict(name="미래 양운", w=f"{C.W_FUTURE_CLOUD}점", d="일목: 26일 뒤 구름이 양운 (선행스팬1 > 선행스팬2)"),
+        dict(name="연속 상승", w=f"{C.W_STREAK}점", d=f"{C.STREAK_MIN}~{C.STREAK_MIN+2}거래일째 연속 상승"),
+        dict(name="정배열", w=f"{C.W_ALIGN}점", d="5일선 > 20일선 > 60일선"),
+        dict(name="거래량 돌파", w=f"{C.W_BREAKOUT}점", d=f"20일 신고가 + 거래량 {C.BREAKOUT_VOL_MULT:g}배 + 정배열"),
+        dict(name="고점 추격 감점", w=f"-{C.W_CHASE_PENALTY}점", d=f"60일 최고가 -5% 이내이면서 일간 변동성 {C.VOLATILITY_MIN*100:g}% 이상"),
         dict(name="기본 필터", w="필수",
-             d=f"20일 평균 거래대금 {C.MIN_AVG_VALUE_20D/1e8:g}억원 이상, 60일 최고가 대비 -10% 이내, "
-               f"당일 +{C.DAY_POP_MAX*100:g}% 이상 급등·스팩·최근 분할/병합 종목 제외, {C.MIN_SCORE}점 이상"),
+             d=f"20일 평균 거래대금 {C.MIN_AVG_VALUE_20D/1e8:g}억원 이상, 당일 +{C.DAY_POP_MAX*100:g}% 이상 급등·스팩·최근 분할/병합 종목 제외, {C.MIN_SCORE}점 이상"),
         dict(name="매도 기준", w="고정",
              d=f"목표 +{C.TARGET_RETURN*100:g}% / 손절 -{C.STOP_LOSS*100:g}% / {C.MAX_HOLD_DAYS}거래일 경과 시 정리"),
     ]
