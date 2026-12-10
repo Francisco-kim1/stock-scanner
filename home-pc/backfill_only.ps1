@@ -1,4 +1,4 @@
-# 과거 데이터만 받기 (분석·화면 갱신 없음) → data 폴더 업로드
+﻿# 과거 데이터만 받기 (분석·화면 갱신 없음) → data 폴더 업로드
 # 실행: powershell -File home-pc\backfill_only.ps1 -Target 3000
 # KRX 하루 호출 한도(1만 건) 안에서 동작: 1거래일 = 2건(코스피·코스닥)
 param([int]$Target = 3000)
