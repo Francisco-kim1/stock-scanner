@@ -45,26 +45,27 @@ def _get(endpoint: str, bas_dd: str, sample: bool = False) -> list[dict]:
     if not key:
         raise KRXError("KRX 인증키가 없습니다 — 집 PC에서 home-pc\\set_key.ps1 을 실행해 등록하세요.")
     url = f"{base}/{endpoint}.json"
-    for attempt in range(3):
+    tries = 6  # 2026-12-11: 장 시작 전후 KRX 응답 지연(ReadTimeout)으로 3회·3초 → 6회·점증 대기(5~80초)
+    for attempt in range(tries):
         try:
-            r = requests.get(url, params={"basDd": bas_dd}, headers={"AUTH_KEY": key}, timeout=30)
+            r = requests.get(url, params={"basDd": bas_dd}, headers={"AUTH_KEY": key}, timeout=60)
         except requests.RequestException as e:  # 네트워크 오류 → 재시도
-            if attempt == 2:
+            if attempt == tries - 1:
                 raise KRXError(f"KRX 접속 실패: {type(e).__name__}") from None
-            time.sleep(3)
+            time.sleep(5 * 2 ** attempt)
             continue
         if r.status_code == 429:
             raise KRXError("KRX 하루 호출 한도(1만 건) 초과 — 내일 다시 실행하세요.")
         if r.status_code in (401, 403):
             raise KRXError("인증 실패 — 인증키 또는 서비스(유가증권/코스닥 일별매매정보) 이용신청 승인 여부를 확인하세요.")
-        if r.status_code >= 500 and attempt < 2:
-            time.sleep(3)
+        if r.status_code >= 500 and attempt < tries - 1:
+            time.sleep(5 * 2 ** attempt)
             continue
         r.raise_for_status()
         try:
             body = r.json()
         except ValueError:  # 점검 시간 등에 JSON 대신 안내 페이지가 오는 경우
-            if attempt < 2:
+            if attempt < tries - 1:
                 time.sleep(10)
                 continue
             raise KRXError("KRX가 데이터 대신 안내 페이지를 보냈습니다 (자정 전후 점검 시간일 수 있음) — 다음 실행 때 이어서 받습니다.") from None
