@@ -39,10 +39,16 @@ def day_bars(code, ymd):
 
 
 def main():
+    # 사용: kis_minute_collect.py [후보파일] [저장폴더] [norandom]   (기본: kis_candidates.txt → data/minute, 무작위 포함)
+    global OUT
+    cfile = sys.argv[1] if len(sys.argv) > 1 else "kis_candidates.txt"
+    if len(sys.argv) > 2:
+        OUT = ROOT / "data" / sys.argv[2]
+    with_random = not (len(sys.argv) > 3 and sys.argv[3] == "norandom")
     OUT.mkdir(parents=True, exist_ok=True)
     days = sorted(p.name[:8] for p in DAILY.glob("*.csv.gz"))
     cand = {}
-    for line in (ROOT / "research" / "kis_candidates.txt").read_text().split():
+    for line in (ROOT / "research" / cfile).read_text().split():
         d, codes = line.split(":")
         cand[d] = codes.split(",")
     n = 0
@@ -54,7 +60,7 @@ def main():
         pdf = pd.read_csv(DAILY / f"{prev}.csv.gz", dtype={"code": str})
         pool = pdf[(pd.to_numeric(pdf["value"], errors="coerce") >= 5e8) & ~pdf["name"].astype(str).str.contains("스팩")]["code"].tolist()
         pool = [c for c in pool if c not in codes]
-        rnd = random.Random(int(d)).sample(pool, min(10, len(pool)))
+        rnd = random.Random(int(d)).sample(pool, min(10, len(pool))) if with_random else []
         recs = []
         for grp, lst in (("model", codes), ("random", rnd)):
             for c in lst:
