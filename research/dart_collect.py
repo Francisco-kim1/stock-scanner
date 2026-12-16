@@ -106,8 +106,99 @@ def collect_major():
         pd.DataFrame(buf).to_csv(f, mode="a", index=False, header=not f.exists(), encoding="utf-8-sig")
 
 
+DILUTE_KW = ["유상증자결정", "전환사채권발행결정", "신주인수권부사채권발행결정", "교환사채권발행결정", "전환청구권행사",
+             "신주인수권행사", "교환청구권행사", "추가상장", "감자결정", "무상증자결정", "주식등의대량보유상황보고서"]
+
+
+def collect_types(bgn: str, end: str):
+    """주요사항보고(B)·거래소공시(I) 목록 중 희석·자본변동 관련 제목만 저장 → data/dart/dilute_list.csv"""
+    OUT.mkdir(parents=True, exist_ok=True)
+    f = OUT / "dilute_list.csv"
+    rows = []
+    b, e = datetime.strptime(bgn, "%Y%m%d").date(), datetime.strptime(end, "%Y%m%d").date()
+    for ty in ("B", "I"):
+        for s, t in chunks(b, e):
+            page = 1
+            while True:
+                j = get("list", bgn_de=s.strftime("%Y%m%d"), end_de=t.strftime("%Y%m%d"), pblntf_ty=ty,
+                        page_no=page, page_count=100)
+                lst = j.get("list") or []
+                rows += [r for r in lst if any(k in str(r.get("report_nm", "")).replace(" ", "") for k in DILUTE_KW)]
+                tp = int(j.get("total_page") or 0)
+                if page >= tp or not lst:
+                    break
+                page += 1
+                time.sleep(0.12)
+            print(f"{ty} {s}~{t}: 누적 {len(rows):,}건", flush=True)
+    pd.DataFrame(rows).drop_duplicates("rcept_no").to_csv(f, index=False, encoding="utf-8-sig")
+    print(f"저장 {f} ({len(rows):,}건)")
+
+
+def first_reports():
+    """회사별·보고자별 첫 대량보유 보고(정정 제외), 2014-11 ~ 2024-12-15"""
+    l = pd.read_csv(OUT / "d001_list.csv", dtype=str)
+    m = l[l["report_nm"].str.contains("대량보유") & (l["stock_code"].fillna("").str.strip() != "")].copy()
+    m = m[~m["report_nm"].str.contains(r"\[")].sort_values("rcept_no").drop_duplicates(["corp_code", "flr_nm"])
+    return m[(m["rcept_dt"] >= "20141101") & (m["rcept_dt"] < "20241216")]
+
+
+def collect_docs():
+    """첫 보고 원문(document.xml) 앞부분 텍스트 저장 → data/dart/docs/part_NNNN.csv.gz (500건 단위, 이어받기)"""
+    import io
+    import re
+    import zipfile
+    d = OUT / "docs"
+    d.mkdir(parents=True, exist_ok=True)
+    done = set()
+    for p in d.glob("part_*.csv.gz"):
+        done |= set(pd.read_csv(p, dtype=str)["rcept_no"])
+    todo = [r for r in first_reports().itertuples() if r.rcept_no not in done]
+    print(f"남은 원문 {len(todo):,}건", flush=True)
+    buf, part = [], len(list(d.glob("part_*.csv.gz")))
+    for n, r in enumerate(todo, 1):
+        txt = ""
+        for attempt in range(4):
+            try:
+                resp = requests.get(f"{BASE}/document.xml", params={"crtfc_key": key(), "rcept_no": r.rcept_no}, timeout=60)
+                if resp.headers.get("content-type", "").startswith("application/json") or resp.content[:1] == b"{":
+                    st = resp.json().get("status")
+                    if str(st) == "020":
+                        raise SystemExit("DART 하루 요청 한도 초과 — 내일 이어서")
+                    txt = f"ERROR {st}"
+                    break
+                z = zipfile.ZipFile(io.BytesIO(resp.content))
+                b = z.read(z.namelist()[0])
+                try:
+                    x = b.decode("utf-8")
+                except UnicodeDecodeError:
+                    x = b.decode("cp949", errors="ignore")
+                t = re.sub(r"<[^>]+>", " ", x)
+                txt = re.sub(r"\s+", " ", t.replace("&cr;", " "))[:4000]
+                break
+            except SystemExit:
+                raise
+            except Exception as e:  # noqa: BLE001
+                txt = f"ERROR {type(e).__name__}"
+                time.sleep(5 * (attempt + 1))
+        buf.append(dict(rcept_no=r.rcept_no, rcept_dt=r.rcept_dt, corp_code=r.corp_code, stock_code=r.stock_code,
+                        corp_name=r.corp_name, flr_nm=r.flr_nm, report_nm=r.report_nm, text=txt))
+        if len(buf) >= 500 or n == len(todo):
+            pd.DataFrame(buf).to_csv(d / f"part_{datetime.now():%Y%m%d%H%M%S}_{os.getpid()}_{part:04d}.csv.gz", index=False, compression="gzip")
+            part += 1
+            buf = []
+            print(f"원문 {n:,}/{len(todo):,}", flush=True)
+        time.sleep(0.1)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    if cmd == "types":
+        collect_types(sys.argv[2], sys.argv[3])
+    if cmd == "docs":
+        try:
+            collect_docs()
+        except SystemExit as e:
+            print(e)
     if cmd == "test":
         j = get("list", bgn_de="20261201", end_de="20261214", pblntf_ty="D", pblntf_detail_ty="D001", page_count=3)
         print("status", j.get("status"), "total", j.get("total_count"))
