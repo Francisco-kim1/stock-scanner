@@ -14,8 +14,8 @@ from pathlib import Path
 
 from . import config as C
 from . import krx
-from .evaluate import backtest, track_picks
-from .signals import compute, to_wide, today_candidates
+from . import rules
+from .signals import to_wide
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "docs"
@@ -64,34 +64,26 @@ def main() -> int:
         return 0
 
     w = to_wide(hist)
-    sig = compute(w)
-    as_of = sig["score"].index[-1]
-    cands = today_candidates(w, sig, as_of)
-    _dump(PICKS / f"{as_of}.json", [{k: c[k] for k in ("code", "name", "score", "stage")} for c in cands])
-
-    picks = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(PICKS.glob("*.json"))}
-    tracker = track_picks(w, sig, {d: v for d, v in picks.items() if d != as_of})
-    bt = backtest(w, sig)
-
+    s = rules.compute(w)
+    as_of = w["close"].index[-1]
+    res = rules.candidates(w, s, as_of)
+    _dump(PICKS / f"{as_of}.json", [{k: c[k] for k in ("code", "name", "score", "stage")}
+                                    for c in res["crash"]["items"] + res["streak"]["items"]])
     status["history_days"] = len(w["close"].index)
     status["universe"] = int(w["close"].iloc[-1].notna().sum())
-    br = float(sig["breadth"].iloc[-1])
-    status["market"] = dict(breadth=round(br, 4), regime="상승국면" if br >= 0.5 else "하락국면",
-                            breadth_20d=[round(float(x), 4) for x in sig["breadth"].iloc[-20:].fillna(0)])
-    status["version"] = "v0.3 일목+연속상승 — ⚠ 538일 검증: 평균 +1.04%로 무작위 선택(+1.19%)과 비슷, 우위 미확인 → 관찰·연구용"
-    _dump(SITE / "data.json", dict(status=status, as_of=as_of, candidates=cands,
-                                   rules=_rules_text(), tracker=tracker, backtest=bt))
-    print(f"기준일 {as_of}: 후보 {len(cands)}종목 / 분석 {status['universe']}종목 / 이력 {status['history_days']}일")
+    status["version"] = "v1.0 검증 규칙 (시장급락 반등 · 연속 상승)"
+    _dump(SITE / "data.json", dict(status=status, as_of=as_of, market=res["market"], crash=res["crash"],
+                                   streak=res["streak"], research=rules.RESEARCH, rules=rules.rules_text()))
+    print(f"기준일 {as_of}: 시장 5일 {res['market']['ret5']*100:+.1f}% / 급락반등 {res['crash']['total']}건 / "
+          f"연속상승 {res['streak']['total']}건 / 이력 {status['history_days']}일")
 
-    # 오늘 화면을 먼저 만든 뒤, 과거 데이터가 목표보다 적으면 조금씩 이어서 채움 (다음 날 분석부터 반영)
     if not a.no_fetch and a.backfill == 0 and len(krx.stored_dates()) < C.BACKFILL_TARGET:
         try:
             got = krx.update(backfill_trading_days=C.BACKFILL_TARGET, max_new=C.BACKFILL_PER_RUN, recent=False)
-            print(f"과거 데이터 이어 받기: {len(got)}일 추가 (보유 {len(krx.stored_dates())}일 / 목표 {C.BACKFILL_TARGET}일)")
+            print(f"과거 데이터 이어 받기: {len(got)}일 추가")
         except Exception as e:  # noqa: BLE001
             print(f"과거 데이터 이어 받기 중단: {e}")
     return 0
-
 
 def _rules_text() -> list[dict]:
     return [

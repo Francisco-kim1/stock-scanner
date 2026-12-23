@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1720">
-<title>매집 스캐너</title>
+<title>주식 신호 스캐너</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
 :root{
@@ -89,13 +89,13 @@ h2{font-size:16px;font-weight:800;margin:22px 0 2px}
 <body>
 <div class="wrap">
   <header>
-    <h1>매집 스캐너</h1>
+    <h1>주식 신호 스캐너</h1>
     <div class="meta" id="meta">불러오는 중…</div>
     <div id="banner"></div>
   </header>
   <nav>
-    <button data-tab="cands" class="on">오늘의 후보</button>
-    <button data-tab="perf">성과 검증</button>
+    <button data-tab="cands" class="on">오늘의 신호</button>
+    <button data-tab="perf">검증 결과</button>
     <button data-tab="rules">규칙</button>
   </nav>
   <main id="view"></main>
@@ -122,128 +122,71 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 function render(){
   const st = D.status || {};
   const asOf = D.as_of ? `${D.as_of.slice(0,4)}.${D.as_of.slice(4,6)}.${D.as_of.slice(6)}` : "-";
-  $("#meta").textContent = `기준일 ${asOf} 장 마감 · 분석 ${st.universe ?? "-"}종목 · 이력 ${st.history_days ?? "-"}거래일 · 갱신 ${st.updated_at ?? "-"}`;
-  const m = st.market;
-  const reg = m ? `<div class="regime">시장 국면: <b class="${m.regime==="상승국면"?"upc":"dn"}">${m.regime}</b> · 60일선 위 종목 ${(m.breadth*100).toFixed(0)}%${m.regime==="하락국면"?" — 하락국면에서는 백테스트 성과가 더 나빴습니다. 매수 비중을 줄이세요.":""} · ${esc(st.version||"")}</div>` : "";
+  $("#meta").textContent = `기준일 ${asOf} 장 마감 · 분석 ${st.universe ?? "-"}종목 · 갱신 ${st.updated_at ?? "-"} · ${st.version||""}`;
+  const m = D.market;
+  const reg = m ? `<div class="regime">시장 전체 직전 5일 평균 <b class="${m.crash?"dn":"upc"}">${(m.ret5*100).toFixed(1)}%</b> — ${m.crash?"<b class='dn'>시장 급락 국면</b>: ① 규칙 신호가 나오는 구간입니다":"급락 국면 아님 (기준 -5% 이하): ① 규칙 신호 없음이 정상"} · 60일선 위 종목 ${(m.breadth*100).toFixed(0)}%</div>` : "";
   $("#banner").innerHTML = reg + (st.error ? `<div class="banner">⚠ ${esc(st.error)}</div>` : "");
   $("#view").innerHTML = tab==="cands" ? viewCands() : tab==="perf" ? viewPerf() : viewRules();
   bind();
 }
 
+function section(title, sub, items, empty){
+  return `<h2>${title}</h2><p class="note">${sub}</p>${items.length ? items.map(card).join("") : `<div class="card empty">${empty}</div>`}`;
+}
+
 function viewCands(){
-  const all = D.candidates || [];
-  const stages = ["전체","구름 돌파","연속 상승","삼역호전","추세 지속"], mkts = ["전체","KOSPI","KOSDAQ"];
-  const list = all.filter(c => (stageF==="전체"||c.stage===stageF) && (mktF==="전체"||c.market===mktF));
-  return `
-  <div class="chips">${stages.map(s=>`<button class="chip ${s===stageF?"on":""}" data-stage="${s}">${s} ${s==="전체"?all.length:all.filter(c=>c.stage===s).length}</button>`).join("")}
-    <span style="width:8px;flex:none"></span>${mkts.map(m=>`<button class="chip ${m===mktF?"on":""}" data-mkt="${m}">${m}</button>`).join("")}</div>
-  <div class="card setting"><span class="grow">종목당 투입 한도<br><small>회차당 최대 ${won(TRANCHE_CAP/1e4)}만원 · 5회 균등</small></span><input id="budget" inputmode="numeric" value="${won(budget)}"> 원</div>
-  ${list.length ? list.map(card).join("") : `<div class="empty">조건에 맞는 후보가 없습니다.</div>`}`;
+  const c = D.crash || {items:[]}, s = D.streak || {items:[]};
+  const cs = `오늘 신호 ${c.total||0}건${c.excluded_dilution&&c.excluded_dilution.length?` · 희석공시로 제외 ${c.excluded_dilution.length}건`:""}${c.cut?` · 낙폭 큰 순 상위만 표시(${c.cut}건 생략)`:""}`;
+  return section("① 시장급락 반등 <span class='badge b-돌파'>주력</span>", cs, c.items,
+                 D.market && D.market.crash ? "시장은 급락 국면이지만 조건에 맞는 종목이 없습니다." : "시장 급락 국면이 아니어서 신호가 없습니다. 연 약 12일만 나오는 신호입니다.")
+       + section("② 8~12일 연속 상승 <span class='badge b-강세'>보조</span>", `오늘 신호 ${s.total||0}건`, s.items, "오늘은 해당 종목이 없습니다.");
 }
 
 function card(c){
-  const stCls = c.stage==="구름 돌파" ? "b-돌파" : (c.stage==="연속 상승"||c.stage==="삼역호전") ? "b-강세" : "b-초기";
-  const L = c.levels;
+  const lv = (c.lv||[]).map(([a,b,sub])=>`<div class="lv">${esc(a)}<b>${esc(b)}</b>${esc(sub)}</div>`).join("");
   return `<div class="card">
     <div class="row">
-      <div class="score" style="--p:${c.score}"><span>${Math.round(c.score)}</span></div>
-      <div class="grow"><div class="name">${esc(c.name)}<span class="badge ${stCls}">${c.stage}</span></div>
+      <div class="grow"><div class="name">${esc(c.name)}<span class="badge ${c.rule==="시장급락 반등"?"b-돌파":"b-강세"}">${esc(c.rule)}</span></div>
         <div class="code">${c.code} · ${c.market} · 거래대금 20일평균 ${won((c.avgval20||0)/1e8)}억</div></div>
-      <div class="px">${won(c.close)}<small class="${c.chg20>0?"up":"down"}">20일 ${pct(c.chg20)}</small></div>
+      <div class="px">${won(c.close)}<small class="${c.chg5>0?"up":"down"}">5일 ${pct(c.chg5)}</small></div>
     </div>
-    ${spark(c.spark, L)}
+    ${spark(c.spark, null)}
     <ul class="reasons">${c.reasons.map(r=>`<li class="${r.startsWith("⚠")?"w":""}">${esc(r)}</li>`).join("")}</ul>
-    <div class="levels">
-      <div class="lv">손절 기준<b class="down">${won(L.stop)}</b>${pct(L.stop/L.entry-1)}</div>
-      <div class="lv">목표(1차가 기준)<b class="up">${won(L.target)}</b>+${((L.target_pct||0.2)*100).toFixed(0)}%</div>
-      <div class="lv">20일 고가<b>${won(L.breakout)}</b>돌파 기준</div>
-    </div>
-    <details><summary>분할매수 계획 보기 ›</summary>${plan(c)}</details>
+    <div class="levels">${lv}</div>
+    <details><summary>매매 방법 보기 ›</summary><p class="note">${c.howto}</p></details>
     <a class="ext" href="https://finance.naver.com/item/main.naver?code=${c.code}" target="_blank" rel="noopener">네이버 금융에서 차트·공시 확인 ↗</a>
   </div>`;
 }
 
-function plan(c){
-  const L = c.levels, e = L.entry;
-  const rows = [
-    ["1차", "신호 다음 날 시초가 부근", e],
-    ["2차", "20일선까지 눌린 뒤 지지 확인 (손절가 위일 때만)", L.ma20 > L.stop ? L.ma20 : e*0.95],
-    ["3차", "1차가 대비 +5% 위에서 종가 유지", e*1.05],
-    ["4차", "60일 최고가 돌파 + 거래량 증가", Math.max(L.hh60||e*1.08, e*1.02)],
-    ["5차", "1차가 대비 +10%, 정배열 유지", e*1.10],
-  ];
-  const amt = Math.min(budget*0.2, TRANCHE_CAP);
-  let tq=0, tc=0;
-  const body = rows.map(([n,cond,p]) => { const q = p>0?Math.floor(amt/p):0; tq+=q; tc+=q*p;
-    return `<tr><td>${n}</td><td class="cond">${cond}</td><td>${won(p)}</td><td>${q.toLocaleString()}주</td><td>${won(q*p/1e4)}만</td></tr>`;}).join("");
-  const avg = tq? tc/tq : 0;
-  return `<table><tr><th>회차</th><th style="text-align:left">조건</th><th>참고가</th><th>수량</th><th>금액</th></tr>${body}
-    <tr><td colspan="2"><b>5회 모두 체결 시</b></td><td>평단 ${won(avg)}</td><td>${tq.toLocaleString()}주</td><td>${won(tc/1e4)}만</td></tr></table>
-    <p class="note">손절: ${won(L.stop)}원(1차가 -${((L.stop_pct||0.1)*100).toFixed(0)}%) 아래로 내려가면 전량 정리 · 목표: 1차가 +${((L.target_pct||0.2)*100).toFixed(0)}% (${won(L.target)}원) · 40거래일(약 2개월) 지나면 정리.
-    백테스트는 1차 1회 매수 기준이며, 분할 회차 효과는 아직 검증 전입니다. 조건 미충족 회차는 매수하지 않습니다.</p>`;
-}
-
-function spark(s, L){
+function spark(s, stopv){
   if(!s || !s.c || s.c.length<2) return "";
   const W=300,H=64,vh=18, c=s.c, v=s.v, n=c.length;
-  const lo=Math.min(...c, L.stop||Infinity), hi=Math.max(...c), vmax=Math.max(...v)||1;
+  const lo=Math.min(...c), hi=Math.max(...c), vmax=Math.max(...v)||1;
   const x=i=>i*(W/(n-1)), y=p=>4+(H-vh-8)*(1-(p-lo)/((hi-lo)||1));
   const line=c.map((p,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join("");
   const bars=v.map((q,i)=>`<rect x="${(x(i)-1.2).toFixed(1)}" y="${(H-q/vmax*vh).toFixed(1)}" width="2.4" height="${(q/vmax*vh).toFixed(1)}"/>`).join("");
-  const sy=y(L.stop);
+  const sy=stopv?y(stopv):-10;
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="최근 60일 종가와 거래량">
     <g fill="var(--sub)" opacity=".35">${bars}</g>
     <line x1="0" x2="${W}" y1="${sy}" y2="${sy}" stroke="var(--down)" stroke-dasharray="3 3" stroke-width="1" vector-effect="non-scaling-stroke"/>
     <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
-function kpis(s){
-  if(!s) return `<p class="note">아직 종료된 거래가 없습니다.</p>`;
-  return `<div class="kpis">
-    <div class="kpi"><small>표본</small><b>${s.trades}</b></div>
-    <div class="kpi"><small>목표 달성률</small><b class="up">${pct(s.hit_rate,0).replace("+","")}</b></div>
-    <div class="kpi"><small>손절률</small><b class="down">${pct(s.stop_rate,0).replace("+","")}</b></div>
-    <div class="kpi"><small>평균 수익률</small><b>${pct(s.avg_ret)}</b></div></div>
-    <p class="note">기간만료 ${pct(s.expire_rate,0).replace("+","")} · 목표 도달 중앙값 ${s.median_days_to_target ?? "-"}거래일 · 평균 최대상승폭 ${pct(s.avg_max_gain)}</p>`;
-}
-
-function groupTable(rows){
-  if(!rows || !rows.length) return "";
-  return `<table><tr><th>구분</th><th>표본</th><th>달성률</th><th>손절률</th><th>평균</th></tr>${rows.map(r=>
-    `<tr><td>${esc(r.group)}</td><td>${r.trades}</td><td>${(r.hit_rate*100).toFixed(0)}%</td><td>${(r.stop_rate*100).toFixed(0)}%</td><td>${pct(r.avg_ret)}</td></tr>`).join("")}</table>`;
-}
 
 function viewPerf(){
-  const t = D.tracker || {}, b = D.backtest || {};
-  const fd = s => s ? `${s.slice(2,4)}.${s.slice(4,6)}.${s.slice(6)}` : "-";
-  const rows = (t.rows||[]).slice(0,60).map(r=>`<tr><td>${fd(r.date)} ${esc(r.name)}</td><td>${Math.round(r.score)}</td>
-    <td class="res-${r.result}">${r.result}</td><td>${pct(r.ret)}</td><td>${pct(r.max_gain)}</td></tr>`).join("");
-  return `
-  <h2>① 실제 신호 성과</h2>
-  <p class="note">이 앱이 실제로 보여줬던 후보의 이후 결과입니다 (같은 종목 연속 신호는 1건으로 집계, 진행중 ${t.open_count||0}건 제외).</p>
-  ${kpis(t.summary)}
-  ${rows ? `<table><tr><th>신호일 · 종목</th><th>점수</th><th>결과</th><th>수익률</th><th>최대</th></tr>${rows}</table>` : ""}
-  <h2>② 과거 데이터 백테스트</h2>
-  <p class="note">기간 ${fd(b.period?.[0])} ~ ${fd(b.period?.[1])} (${b.n_days ?? 0}거래일) · 저장된 이력이 길수록 신뢰도가 올라갑니다.</p>
-  ${kpis(b.summary)}
-  <h2 style="font-size:14px">단계별</h2>${groupTable(b.by_stage)}
-  <h2 style="font-size:14px">점수대별</h2>${groupTable(b.by_score)}
-  <h2 style="font-size:14px">시장 국면별</h2>${groupTable(b.by_regime)}
-  <p class="note">가정: ${esc(b.assumptions||"")}</p>`;
+  const r = D.research || {rows:[]};
+  return `<h2>연구 검증 결과</h2><p class="note">${esc(r.basis||"")}</p>
+  <div class="card"><table><tr><th>규칙</th><th>거래당 평균</th><th>무작위 대비</th></tr>
+  ${r.rows.map(x=>`<tr><td class="cond"><b>${esc(x.name)}</b><br>${esc(x.note)}</td><td>${esc(x.avg)}</td><td>${esc(x.edge)}</td></tr>`).join("")}</table></div>
+  <p class="note">과거 검증 결과이며 미래 수익을 보장하지 않습니다. 다음 단계로 모의투자에서 실제 체결 가격으로 확인할 예정입니다.</p>`;
 }
 
 function viewRules(){
   return `<div class="card">${(D.rules||[]).map(r=>`<div class="rule"><b>${esc(r.name)}</b><span class="grow">${esc(r.d)}</span><em>${esc(r.w)}</em></div>`).join("")}</div>
-  <p class="note">단계 — <b>구름 돌파</b>: 최근 3일 내 일목 구름 상향 돌파 · <b>연속 상승</b>: 7~9일째 연속 상승 · <b>삼역호전</b>: 구름 위 + 전환선 우위 + 후행스팬 우위 · <b>추세 지속</b>: 그 외.</p>
-  <p class="note">v0.3 (2026-12-10): 일목균형표 조건과 7일 연속 상승을 점수화했습니다. 538거래일 검증 평균 +1.04%로 무작위 선택(+1.19%)과 비슷해, 아직 매수 판단 근거로 쓰기는 어렵습니다.</p>
-  <p class="note">규칙 숫자는 저장소의 scanner/config.py 에서 바꿀 수 있습니다.</p>`;
+  <p class="note">v1.0 (2026-12-24): 3,000거래일 연구에서 무작위 선택보다 나았던 두 규칙만 남겼습니다. 이전 v0.1~v0.3 점수 방식은 우위가 없어 폐기했습니다.</p>`;
 }
 
-function bind(){
-  document.querySelectorAll("[data-stage]").forEach(b=>b.onclick=()=>{stageF=b.dataset.stage;store.set("stageF",stageF);render();});
-  document.querySelectorAll("[data-mkt]").forEach(b=>b.onclick=()=>{mktF=b.dataset.mkt;store.set("mktF",mktF);render();});
-  const bi=$("#budget"); if(bi) bi.onchange=()=>{const v=parseInt(bi.value.replace(/[^0-9]/g,""))||0; budget=Math.max(1e6,v); store.set("budget",budget); render();};
-}
+function bind(){}
 </script>
 </body>
 </html>
