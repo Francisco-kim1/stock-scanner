@@ -13,6 +13,10 @@ L "=== 시작 (backfill=$Backfill) ==="
 if($Backfill -eq 0 -and (Test-Path "logs\ok_$(Get-Date -Format yyyyMMdd)")){ L "오늘 이미 완료 — 건너뜀"; exit 0 }
 
 git pull --rebase --autostash 2>&1 | ForEach-Object { L "git: $_" }
+# 희석 공시 목록 갱신 (최근 14일, OpenDART 키가 있을 때만)
+if(Test-Path (Join-Path $env:LOCALAPPDATA "stock-scanner\dart_key.txt")){
+  & .\.venv\Scripts\python.exe -u research\dart_collect.py update 2>&1 | ForEach-Object { L "dart: $_" }
+} else { L "dart: 키 없음 — 희석 공시 갱신 건너뜀" }
 $args2 = @("-m","scanner.run"); if($Backfill -gt 0){ $args2 += @("--backfill",$Backfill) }
 & .\.venv\Scripts\python.exe @args2 2>&1 | ForEach-Object { L "$_" }
 

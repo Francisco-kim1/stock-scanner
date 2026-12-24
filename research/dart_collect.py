@@ -110,8 +110,9 @@ DILUTE_KW = ["유상증자결정", "전환사채권발행결정", "신주인수�
              "신주인수권행사", "교환청구권행사", "추가상장", "감자결정", "무상증자결정", "주식등의대량보유상황보고서"]
 
 
-def collect_types(bgn: str, end: str):
-    """주요사항보고(B)·거래소공시(I) 목록 중 희석·자본변동 관련 제목만 저장 → data/dart/dilute_list.csv"""
+def collect_types(bgn: str, end: str, merge: bool = False):
+    """주요사항보고(B)·거래소공시(I) 목록 중 희석·자본변동 관련 제목만 저장 → data/dart/dilute_list.csv
+    merge=True: 기존 목록에 이어 붙임(매일 갱신용)"""
     OUT.mkdir(parents=True, exist_ok=True)
     f = OUT / "dilute_list.csv"
     rows = []
@@ -130,7 +131,10 @@ def collect_types(bgn: str, end: str):
                 page += 1
                 time.sleep(0.12)
             print(f"{ty} {s}~{t}: 누적 {len(rows):,}건", flush=True)
-    pd.DataFrame(rows).drop_duplicates("rcept_no").to_csv(f, index=False, encoding="utf-8-sig")
+    new = pd.DataFrame(rows)
+    if merge and f.exists():
+        new = pd.concat([pd.read_csv(f, dtype=str), new.astype(str)], ignore_index=True)
+    new.drop_duplicates("rcept_no").to_csv(f, index=False, encoding="utf-8-sig")
     print(f"저장 {f} ({len(rows):,}건)")
 
 
@@ -192,6 +196,10 @@ def collect_docs():
 
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    if cmd == "update":   # 매일: 최근 14일 희석 공시를 기존 목록에 추가
+        today = date.today()
+        collect_types((today - timedelta(days=14)).strftime("%Y%m%d"), today.strftime("%Y%m%d"), merge=True)
+        sys.exit(0)
     if cmd == "types":
         collect_types(sys.argv[2], sys.argv[3])
     if cmd == "docs":

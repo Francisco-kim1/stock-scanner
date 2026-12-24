@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import config as C
 from . import krx
+from . import forward
 from . import rules
 from .signals import to_wide
 
@@ -71,9 +72,15 @@ def main() -> int:
                                     for c in res["crash"]["items"] + res["streak"]["items"]])
     status["history_days"] = len(w["close"].index)
     status["universe"] = int(w["close"].iloc[-1].notna().sum())
-    status["version"] = "v1.0 검증 규칙 (시장급락 반등 · 연속 상승)"
+    status["version"] = "v1.1 성공률 우선 (① +5%/-10%/20일 · 모의 검증 중)"
+    forward.record(as_of, res["crash"]["items"])
+    try:
+        fwd = forward.build(w, s)
+    except Exception as e:  # noqa: BLE001 — 모의 장부 오류가 화면 갱신을 막지 않게
+        fwd = None
+        print(f"⚠ 모의 장부 오류: {e}")
     _dump(SITE / "data.json", dict(status=status, as_of=as_of, market=res["market"], crash=res["crash"],
-                                   streak=res["streak"], research=rules.RESEARCH, rules=rules.rules_text()))
+                                   streak=res["streak"], research=rules.RESEARCH, rules=rules.rules_text(), forward=fwd))
     print(f"기준일 {as_of}: 시장 5일 {res['market']['ret5']*100:+.1f}% / 급락반등 {res['crash']['total']}건 / "
           f"연속상승 {res['streak']['total']}건 / 이력 {status['history_days']}일")
 

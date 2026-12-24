@@ -49,3 +49,10 @@ CRASH_MARKET_RET5 = -0.05         # 시장 전체 직전 5일 평균 수익률 �
 CRASH_STOCK_RET5 = -0.15          # 종목 직전 5일 수익률 이하
 CRASH_MAX_PER_DAY = 10            # 하루 표시 최대 종목 수 (낙폭 큰 순; 검증은 5~10종목)
 STREAK_MAX_LIST = 20              # 연속상승 목록 최대 표시 수
+
+# ── v1.1 (2026-12-24): 성공률 우선 원칙 — ① 청산 +5% / -10% / 20거래일 ──
+CRASH_TP = 0.05
+CRASH_SL = 0.10
+CRASH_HOLD = 20
+CRASH_BREAKEVEN = (CRASH_SL + 0.003) / (CRASH_TP + CRASH_SL)   # 비용 0.3% 포함 손익분기 성공률 ≈ 68.7%
+FORWARD_START = "20261224"   # 모의(전진) 검증 시작: 이 날짜 이후 신호부터 기록

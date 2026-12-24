@@ -26,6 +26,7 @@ h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
 .meta{color:var(--sub);font-size:13px;margin-top:2px}
 .regime{margin:8px 0;padding:10px 12px;border-radius:10px;font-size:13px;background:var(--soft);color:var(--sub)}
 .regime b.dn{color:var(--down)}.regime b.upc{color:var(--up)}
+.upc{color:var(--up)}.dn{color:var(--down)}
 .banner{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px}
 nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;display:flex;gap:6px;border-bottom:1px solid var(--line)}
 nav button{flex:1;border:0;background:transparent;color:var(--sub);font:inherit;font-weight:700;padding:9px 0;border-radius:10px}
@@ -95,6 +96,7 @@ h2{font-size:16px;font-weight:800;margin:22px 0 2px}
   </header>
   <nav>
     <button data-tab="cands" class="on">오늘의 신호</button>
+    <button data-tab="fwd">모의 검증</button>
     <button data-tab="perf">검증 결과</button>
     <button data-tab="rules">규칙</button>
   </nav>
@@ -126,7 +128,7 @@ function render(){
   const m = D.market;
   const reg = m ? `<div class="regime">시장 전체 직전 5일 평균 <b class="${m.crash?"dn":"upc"}">${(m.ret5*100).toFixed(1)}%</b> — ${m.crash?"<b class='dn'>시장 급락 국면</b>: ① 규칙 신호가 나오는 구간입니다":"급락 국면 아님 (기준 -5% 이하): ① 규칙 신호 없음이 정상"} · 60일선 위 종목 ${(m.breadth*100).toFixed(0)}%</div>` : "";
   $("#banner").innerHTML = reg + (st.error ? `<div class="banner">⚠ ${esc(st.error)}</div>` : "");
-  $("#view").innerHTML = tab==="cands" ? viewCands() : tab==="perf" ? viewPerf() : viewRules();
+  $("#view").innerHTML = tab==="cands" ? viewCands() : tab==="perf" ? viewPerf() : tab==="fwd" ? viewFwd() : viewRules();
   bind();
 }
 
@@ -138,7 +140,7 @@ function viewCands(){
   const c = D.crash || {items:[]}, s = D.streak || {items:[]};
   const cs = `오늘 신호 ${c.total||0}건${c.excluded_dilution&&c.excluded_dilution.length?` · 희석공시로 제외 ${c.excluded_dilution.length}건`:""}${c.cut?` · 낙폭 큰 순 상위만 표시(${c.cut}건 생략)`:""}`;
   return section("① 시장급락 반등 <span class='badge b-돌파'>주력</span>", cs, c.items,
-                 D.market && D.market.crash ? "시장은 급락 국면이지만 조건에 맞는 종목이 없습니다." : "시장 급락 국면이 아니어서 신호가 없습니다. 연 약 12일만 나오는 신호입니다.")
+                 D.market && D.market.crash ? "시장은 급락 국면이지만 조건에 맞는 종목이 없습니다." : "시장 급락 국면이 아니어서 신호가 없습니다. 연 약 5~12일만 나오는 신호입니다.")
        + section("② 8~12일 연속 상승 <span class='badge b-강세'>보조</span>", `오늘 신호 ${s.total||0}건`, s.items, "오늘은 해당 종목이 없습니다.");
 }
 
@@ -178,12 +180,43 @@ function viewPerf(){
   return `<h2>연구 검증 결과</h2><p class="note">${esc(r.basis||"")}</p>
   <div class="card"><table><tr><th>규칙</th><th>거래당 평균</th><th>무작위 대비</th></tr>
   ${r.rows.map(x=>`<tr><td class="cond"><b>${esc(x.name)}</b><br>${esc(x.note)}</td><td>${esc(x.avg)}</td><td>${esc(x.edge)}</td></tr>`).join("")}</table></div>
-  <p class="note">과거 검증 결과이며 미래 수익을 보장하지 않습니다. 다음 단계로 모의투자에서 실제 체결 가격으로 확인할 예정입니다.</p>`;
+  <p class="note">과거 검증 결과이며 미래 수익을 보장하지 않습니다. 실제 다음날 시세로 채점하는 성적은 '모의 검증' 탭에 있습니다.</p>`;
+}
+
+function fwdSum(s, title, sub){
+  const be = s.breakeven, ok = s.success!=null && s.success >= be;
+  const verdict = s.done ? `<b class="${ok?"upc":"dn"}">${ok?"손익분기 이상":"손익분기 미달"}</b>` : "아직 끝난 거래 없음";
+  return `<div class="card"><div class="name">${title}</div><p class="note">${sub}</p>
+    <div class="levels">
+      <div class="lv">끝난 거래<b>${s.done}건</b>신호 ${s.signals} · 매수 ${s.bought} · 보유 ${s.open}</div>
+      <div class="lv">성공률<b>${s.success==null?"-":(s.success*100).toFixed(0)+"%"}</b>손익분기 ${(be*100).toFixed(1)}%</div>
+      <div class="lv">거래당 평균<b>${pct(s.avg)}</b>최악 ${pct(s.worst)}</div>
+    </div><p class="note">판정: ${verdict}</p></div>`;
+}
+function fwdRows(rows){
+  if(!rows.length) return "";
+  const cls = st => st==="성공"?"upc":st==="손절"?"dn":"";
+  return `<div class="card"><table><tr><th>신호일</th><th>종목</th><th>결과</th><th>수익</th></tr>
+  ${rows.map(r=>`<tr><td>${r.as_of.slice(2,4)}.${r.as_of.slice(4,6)}.${r.as_of.slice(6)}</td><td class="cond">${esc(r.name)}</td>
+    <td class="${cls(r.status)}">${esc(r.status)}${r.note?`<br><small>${esc(r.note)}</small>`:r.days?`<br><small>${r.days}일 보유</small>`:""}</td>
+    <td>${r.ret==null?"-":pct(r.ret)}</td></tr>`).join("")}</table></div>`;
+}
+function viewFwd(){
+  const f = D.forward;
+  if(!f) return `<div class="card empty">모의 장부가 아직 없습니다.</div>`;
+  const a = f.start.slice(0,4)+"."+f.start.slice(4,6)+"."+f.start.slice(6);
+  return `<h2>① 모의 검증 (실제 주문 없음)</h2>
+  <p class="note">${a}부터 나온 ① 신호를 다음 거래일 실제 시가로 채점합니다. 갭하락 출발일 때만 매수한 것으로 보고, ${esc(f.rule)} · 비용 0.3% 차감. 목표가 손절보다 가까워 성공률이 높게 나오는 구조라서, 손익분기 성공률을 넘는지가 기준입니다.</p>
+  ${fwdSum(f.live.summary, "실제 모의 성적", "매일 자동 기록 — 시장 급락 때만 신호가 나오므로 거래가 쌓이는 데 시간이 걸립니다.")}
+  ${fwdRows(f.live.rows)}
+  <h2>참고: 최근 1년 재현</h2>
+  ${fwdSum(f.replay.summary, "같은 규칙으로 다시 계산", esc(f.replay.period.replace("~"," ~ "))+" · 사후 계산이라 모의 성적과 구분합니다.")}
+  <details><summary>재현 거래 목록 보기 ›</summary>${fwdRows(f.replay.rows)}</details>`;
 }
 
 function viewRules(){
   return `<div class="card">${(D.rules||[]).map(r=>`<div class="rule"><b>${esc(r.name)}</b><span class="grow">${esc(r.d)}</span><em>${esc(r.w)}</em></div>`).join("")}</div>
-  <p class="note">v1.0 (2026-12-24): 3,000거래일 연구에서 무작위 선택보다 나았던 두 규칙만 남겼습니다. 이전 v0.1~v0.3 점수 방식은 우위가 없어 폐기했습니다.</p>`;
+  <p class="note">v1.1 (2026-12-24): 성공률 우선 원칙에 따라 ① 청산을 +5% / -10% / 20거래일로 변경, 모의 검증 시작. v1.0: 3,000거래일 연구에서 무작위 선택보다 나았던 두 규칙만 남겼습니다. 이전 v0.1~v0.3 점수 방식은 우위가 없어 폐기했습니다.</p>`;
 }
 
 function bind(){}
