@@ -14,8 +14,13 @@ if($Backfill -eq 0 -and (Test-Path "logs\ok_$(Get-Date -Format yyyyMMdd)")){ L "
 
 git pull --rebase --autostash 2>&1 | ForEach-Object { L "git: $_" }
 # 희석 공시 목록 갱신 (최근 14일, OpenDART 키가 있을 때만)
+# 최대 5분만 기다리고, 넘으면 건너뜀(기존 목록으로 분석 계속)
 if(Test-Path (Join-Path $env:LOCALAPPDATA "stock-scanner\dart_key.txt")){
-  & .\.venv\Scripts\python.exe -u research\dart_collect.py update 2>&1 | ForEach-Object { L "dart: $_" }
+  L "dart: 희석 공시 갱신 시작 (최대 5분)"
+  $p = Start-Process -FilePath ".\.venv\Scripts\python.exe" -ArgumentList "-u","research\dart_collect.py","update" `
+       -NoNewWindow -PassThru -RedirectStandardOutput "logs\dart_out.txt" -RedirectStandardError "logs\dart_err.txt"
+  if(-not $p.WaitForExit(300000)){ $p.Kill(); L "dart: 5분 초과 — 이번에는 건너뜀" }
+  Get-Content logs\dart_out.txt, logs\dart_err.txt -ErrorAction SilentlyContinue | Select-Object -Last 5 | ForEach-Object { L "dart: $_" }
 } else { L "dart: 키 없음 — 희석 공시 갱신 건너뜀" }
 $args2 = @("-m","scanner.run"); if($Backfill -gt 0){ $args2 += @("--backfill",$Backfill) }
 & .\.venv\Scripts\python.exe @args2 2>&1 | ForEach-Object { L "$_" }
